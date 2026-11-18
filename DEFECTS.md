@@ -70,6 +70,8 @@ Statuses:
 | D-092 | fixed | `theory/geometry.py` (`_intersection_fraction_beta`) | alpha_d via I_{1 - x^2/4}((d+1)/2, 1/2) loses absolute accuracy ~eps/x at small x (1 - x^2/4 rounds); used in production for d >= 4. |
 | D-093 | fixed | `theory/eos.py` (`compressibility_fixed_k`) | Where dp/dn <= 0 (gaussian level, d = 3, chi > 1/3, high T) n T kappa_T came back as round-off-sized +-1e16 or negative values with no signal; the docstring promised inf. |
 | D-094 | fixed | `theory/eos.py` (`_fixed_k_inputs`), `theory/phs.py` (`c_k`) | Underflow of chi or c_K, or overflow of c_K or of the pressure (n^2/2), raised AssertionError (unchecked under python -O) instead of ValueError. |
+| D-095 | fixed | `experiments/scripts/chi_star_theory.py` (`Grid.h_of`, `solve_maxent`) | Inverse radial transform of D(q) = S - 1 beyond K used the prefactor (2 pi)^(-d/2) instead of (2 pi)^(d/2), suppressing the self-consistent feedback by (2 pi)^d. (IDs D-088..D-094 are used on other branches.) |
+| D-096 | open | `dynamics/thermal.py` (`harmonic_sample`), `cli/md.py` (`init_lanes`) | Lane start-up diagonalizes the dense dN x dN Hessian on the host once per lane; at N = 8000, d = 3 (24000 x 24000, one per lane) this is impractical, and the CLI has no option to skip it. |
 
 ## D-006 — `unit_ball_volume` is not bit-equal to the C++ hard-coded constants
 - **Found:** 2026-11-05, by the T4 auditor's preview parity
@@ -551,3 +553,23 @@ Statuses:
 - **Impact:** error contract only; no wrong number is returned with assertions on
 - **Regression test:** tests/unit/test_theory_eos.py::test_regression_D094_out_of_range_inputs_raise_value_error; property generalization with both repros pinned: tests/property/test_theory_props.py::test_extreme_inputs_finite_or_value_error
 - **Fix:** `_fixed_k_inputs` raises ValueError when chi underflows to 0; `c_k` raises ValueError when c_K is 0 or not finite (catching the float OverflowError of K**d). The regression test failed with AssertionError before the fix. Pressure and dp/dn that overflow raise ValueError (`_require_finite`); overflow warnings are suppressed where the result is checked
+
+## D-095 — Inverse radial transform prefactor in the chi* closures
+- **Found:** 2026-11-14, cross-check of the closure solver against the Monte Carlo O(chi^2) loop coefficients
+- **Status:** fixed
+- **Where:** experiments/scripts/chi_star_theory.py (local only; experiments/ is untracked)
+- **Symptom:** the chi^2 coefficient of S(K+) from the triangle closure was d^2 alpha_d(1)^2 (chain term only) instead of d^2 [alpha_d(1)^2 - 2 T1]; the self-consistent term was missing
+- **Repro:** solve the triangle closure at chi = 0.003-0.012 and fit (S(K+) - 1 - d chi alpha_d)/chi^2
+- **Impact:** every self-consistent closure result (HNC breakdown points, maximum-entropy edge values) computed before the fix; none was reported
+- **Regression test:** `selftest()` round trip: rho FT of the D part of h must return D (fails by a factor (2 pi)^-d before the fix); the file is untracked, so the check is the script's --selftest, not a pytest test
+- **Fix:** prefactor (2 d chi / v1)(2 pi)^(d/2) in `Grid.h_of` and `solve_maxent`
+
+## D-096 — MD lane start-up does not scale to N = 8000 in d = 3
+- **Found:** 2026-11-18, setting up the N = 8000, d = 3 runs for the slide figures
+- **Status:** open (worked around outside the package)
+- **Where:** src/xla_cco/dynamics/thermal.py (`harmonic_sample`), src/xla_cco/cli/md.py (`init_lanes`)
+- **Symptom:** every lane draws its start from the harmonic ensemble, which builds the dense dN x dN Cartesian Hessian and calls `numpy.linalg.eigh` on the host; at N = 8000, d = 3 that is a 24000 x 24000 matrix (4.6 GB, O(10^14) flops) per lane, and `xla_cco.cli.md` offers no way to start at the ground state instead
+- **Repro:** `python -m xla_cco.cli.md --input <N = 8000, d = 3 ground states> ...` (start-up dominates the run)
+- **Impact:** large-N canonical runs in d = 3 through the stock CLI; no result is wrong
+- **Regression test:** none yet (no fix in the package)
+- **Fix:** none in the package. Workaround: experiments/scripts/md_eos_run.py replaces the draw by the ground-state positions (Maxwell-Boltzmann velocities unchanged) and relies on the BAOAB thermostat plus the <Phi>/(M T) gate; a package fix would be a `--start ground-state` option or a draw through the 2M x 2M wave-space matrix K
