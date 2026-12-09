@@ -70,6 +70,28 @@ Statuses:
 | D-092 | fixed | `theory/geometry.py` (`_intersection_fraction_beta`) | alpha_d via I_{1 - x^2/4}((d+1)/2, 1/2) loses absolute accuracy ~eps/x at small x (1 - x^2/4 rounds); used in production for d >= 4. |
 | D-093 | fixed | `theory/eos.py` (`compressibility_fixed_k`) | Where dp/dn <= 0 (gaussian level, d = 3, chi > 1/3, high T) n T kappa_T came back as round-off-sized +-1e16 or negative values with no signal; the docstring promised inf. |
 | D-094 | fixed | `theory/eos.py` (`_fixed_k_inputs`), `theory/phs.py` (`c_k`) | Underflow of chi or c_K, or overflow of c_K or of the pressure (n^2/2), raised AssertionError (unchecked under python -O) instead of ValueError. |
+| D-095 | fixed | `experiments/scripts/chi_star_theory.py` (`Grid.h_of`, `solve_maxent`) | Inverse radial transform of D(q) = S - 1 beyond K used the prefactor (2 pi)^(-d/2) instead of (2 pi)^(d/2), suppressing the self-consistent feedback by (2 pi)^d. (IDs D-088..D-094 are used on other branches.) |
+| D-096 | open | `dynamics/thermal.py` (`harmonic_sample`), `cli/md.py` (`init_lanes`) | Lane start-up diagonalizes the dense dN x dN Hessian on the host once per lane; at N = 8000, d = 3 (24000 x 24000, one per lane) this is impractical, and the CLI has no option to skip it. |
+| D-097 | fixed | `experiments/scripts/md_eos_plot.py` (`edge_estimate`, `pressure_md`) | The MD pressure pools the insertion average over all tracked waves in K < k < 1.05 K (1.03 K in 3D) instead of taking the limit k -> K+; at chi >= 0.42 in 2D the edge cost varies by up to 0.2 across that band, so sigma from the MD pressure is biased upward by about 0.05-0.15. |
+| D-098 | mitigated | `experiments/slurm/md_eos_gpu*.slurm`, `experiments/scripts/md_eos_analysis.py` | The <Phi>/(M T) gate does not detect lanes that have not relaxed along the ground-state manifold: every T = 1e-6 lane, and the T = 1e-4 lanes at chi = 0.48 in 2D, still drift in the edge structure factor over the production phase, so their pressures are not equilibrium values. |
+| D-099 | open | `experiments/scripts/md_eos_plot.py` (`c_md`) | S(k -> 0) is extrapolated with a line in (k/K)^2 over k < 0.6 K, but in 2D the correction to S(k) inside the constrained region is close to linear in k at small k, so C from the compressibility route is biased toward zero by up to 1 at chi = 0.35-0.45. |
+| D-100 | open | `experiments/scripts/md_eos_mixed.py` (`--small` default, `figure_low_t`) | The small-size reference is the 2D N = 128 table in any dimension, so `--set d3_N8000` evaluates a d = 2 table with d = 3; the N = 128 curve of the d = 3 figure is meaningless. d = 2 figures are unaffected. |
+| D-101 | open | `experiments/scripts/md_eos_curvature.py` (`resampled_terms`) | The error band is resampled from a two-table model while the curve uses four tables, so the band omits the errors of the side tables and of the centred temperature term. The central curve is unaffected. |
+| D-102 | fixed | `experiments/scripts/md_eos_kink_fit.py` (`c_of_q`) | The long-wave C_q averaged 1 / S wave by wave and was too large by about 1 / (n T) for a wave with n independent samples; in d = 1 (N = 10000) c_low was 0.25 / T. S is now averaged over a bin before inversion. |
+| D-103 | open | `experiments/scripts/md_eos_kink_fit.py` (`fit_kink`) or the tolerance of its test | `test_fit_recovers_a_sharp_kink` fails for one drawn case: fitted jump -147.3 against -100, outside the 35 % tolerance. |
+| D-104 | fixed | `experiments/scripts/md_eos_kink_fit.py` (`c_of_q`) | One run with fewer than 13 small-q waves, or with waves on too few shells, aborted a whole gather (no d = 4 maps); c0 is now (nan, nan) for such a run. No wrong numbers. |
+| D-105 | fixed | `experiments/scripts/md_eos_thermo.py` (`edge_cost`) | `LinAlgError` when the tracked waves above K share one wavenumber (d = 4, N = 4096, chi = 0.0325); sigma is now nan when the waves span no range of q. No wrong numbers. |
+| D-106 | fixed | `experiments/scripts/md_eos_closure.py` (`bare_bridge_integral`) | In d = 1 the integral inside K returned (1 - q/2)^2 instead of (3 - 2q)/4 for q < 1. No stored result is affected: the branch had only been called with q >= 1. |
+| D-107 | fixed | `experiments/scripts/md_eos_bridge_extract.py` (`load`), `md_eos_sk_profile.py` (`gather_grid`) | The grid readers took the fractional positions `s_last` for absolute ones (S just outside K of order N). The affected outputs were used in no figure and were rerun. |
+| D-108 | open | preparation of `experiments/trajectories/md_grid/d1_N10000` | The d = 1 grid runs place K on a lattice wave, and rounding decides whether that wave is constrained: 63 of the 353 runs leave it out, so their chi is 1/N below the value in the file name (the stored chi is right). |
+| D-109 | open | `experiments/scripts/md_eos_pseudogap_states.py` (`__main__`) | The output is named by the grandparent directory, which two sets can share; the second run with a given tag is skipped without a message. No stored result is affected. |
+| D-110 | open | `experiments/scripts/dsweep_peak_analysis.py` (`smoother`, `peak_of`) | The edge value S(K+) of the local-quadratic fit is negative when a narrow peak lies within the kernel width of K (d = 1, chi >= 0.46: -10.57 against a shell average of 11.6). Peak positions are not affected. |
+| D-111 | fixed | `experiments/scripts/md_ground_analysis.py` (`local_fit`) | `LinAlgError` on a window whose rows share too few values of chi; a window is now fitted only with degree + 2 rows and degree + 1 distinct abscissae. No stored result was affected. |
+| D-112 | fixed | `experiments/scripts/md_wave_parity.py` (`load_states`) | `load_states` assumed one temperature per run file and raised on the grid files that hold a ladder of temperatures; it now returns the temperature of every finished lane. |
+| D-113 | open | `experiments/scripts/md_eos_maps.py` (`c_low`), `md_eos_mixed_plot.py`, `md_eos_phase_tn_plot.py` (`--route longwave`) | The "long-wave" C is an average over q < 0.3 K, not the limit q -> 0; for chi > 1/3 in d = 2 it understates the magnitude of the negative (dp/dn)_T - v_0 n by up to 0.8. The pressure route is not affected. |
+| D-114 | fixed | `experiments/scripts/md_eos_identity.py` (`edge_parts`) | `LinAlgError` on a run whose edge waves share one shell (one of the 408 files of d = 4) stopped the whole reduction; the weighted mean over the bands is now returned there. |
+| D-115 | mitigated | `md_ground_summary_d1.npz` (`gs_edge`), read by `md_pressure_temperature.ground_cost` | In d = 1 the ground-state S(K+) behind the general treatment disagrees with the MD cost of the edge wave at chi <= 0.12 (5.62 +- 0.37 at chi = 0.100, where the MD pressure follows ln S(K+) = 0). The states were quenched again from MD at k_B T = 1e-3 v_0 n; the cause is not established. |
+| D-116 | fixed | `experiments/scripts/md_eos_h_features_plot.py` (`features`) | The lobes of h began at the first zero of the raw curve, not of the smoothed one, which gave spurious decay lengths near 20 at chi < 0.25 in the first md_eos_h_features_d2.png. |
 
 ## D-006 — `unit_ball_volume` is not bit-equal to the C++ hard-coded constants
 - **Found:** 2026-11-05, by the T4 auditor's preview parity
@@ -551,3 +573,211 @@ Statuses:
 - **Impact:** error contract only; no wrong number is returned with assertions on
 - **Regression test:** tests/unit/test_theory_eos.py::test_regression_D094_out_of_range_inputs_raise_value_error; property generalization with both repros pinned: tests/property/test_theory_props.py::test_extreme_inputs_finite_or_value_error
 - **Fix:** `_fixed_k_inputs` raises ValueError when chi underflows to 0; `c_k` raises ValueError when c_K is 0 or not finite (catching the float OverflowError of K**d). The regression test failed with AssertionError before the fix. Pressure and dp/dn that overflow raise ValueError (`_require_finite`); overflow warnings are suppressed where the result is checked
+
+## D-095 — Inverse radial transform prefactor in the chi* closures
+- **Found:** 2026-11-14, cross-check of the closure solver against the Monte Carlo O(chi^2) loop coefficients
+- **Status:** fixed
+- **Where:** experiments/scripts/chi_star_theory.py (local only; experiments/ is untracked)
+- **Symptom:** the chi^2 coefficient of S(K+) from the triangle closure was d^2 alpha_d(1)^2 (chain term only) instead of d^2 [alpha_d(1)^2 - 2 T1]; the self-consistent term was missing
+- **Repro:** solve the triangle closure at chi = 0.003-0.012 and fit (S(K+) - 1 - d chi alpha_d)/chi^2
+- **Impact:** every self-consistent closure result (HNC breakdown points, maximum-entropy edge values) computed before the fix; none was reported
+- **Regression test:** `selftest()` round trip: rho FT of the D part of h must return D (fails by a factor (2 pi)^-d before the fix); the file is untracked, so the check is the script's --selftest, not a pytest test
+- **Fix:** prefactor (2 d chi / v1)(2 pi)^(d/2) in `Grid.h_of` and `solve_maxent`
+
+## D-096 — MD lane start-up does not scale to N = 8000 in d = 3
+- **Found:** 2026-11-18, setting up the N = 8000, d = 3 runs for the slide figures
+- **Status:** open (worked around outside the package)
+- **Where:** src/xla_cco/dynamics/thermal.py (`harmonic_sample`), src/xla_cco/cli/md.py (`init_lanes`)
+- **Symptom:** every lane draws its start from the harmonic ensemble, which builds the dense dN x dN Cartesian Hessian and calls `numpy.linalg.eigh` on the host; at N = 8000, d = 3 that is a 24000 x 24000 matrix (4.6 GB, O(10^14) flops) per lane, and `xla_cco.cli.md` offers no way to start at the ground state instead
+- **Repro:** `python -m xla_cco.cli.md --input <N = 8000, d = 3 ground states> ...` (start-up dominates the run)
+- **Impact:** large-N canonical runs in d = 3 through the stock CLI; no result is wrong
+- **Regression test:** none yet (no fix in the package)
+- **Fix:** none in the package. Workaround: experiments/scripts/md_eos_run.py replaces the draw by the ground-state positions (Maxwell-Boltzmann velocities unchanged) and relies on the BAOAB thermostat plus the <Phi>/(M T) gate; a package fix would be a `--start ground-state` option or a draw through the 2M x 2M wave-space matrix K
+
+## D-097 — MD pressure averages the edge cost over a band beyond K
+- **Found:** 2026-11-18, resolving the edge insertion average by wavenumber for the density-derivative comparison
+- **Status:** fixed 2026-11-19
+- **Where:** experiments/scripts/md_eos_plot.py (`edge_estimate`, `pressure_md`)
+- **Symptom:** the pressure needs A = <exp(-|rho_q|^2 / V T)> for a wave at k -> K+, but `edge_estimate` pools every tracked wave with K < k < 1.05 K (1.03 K in 3D); in 2D at chi = 0.48, T = 1e-4 the four quarter-bands give -ln(A / T) = -0.68, -0.62, -0.52, -0.47 against the pooled -0.57
+- **Repro:** split `edge_x` of analysis_chi0.4800.npz (d2_N4096) by `edge_k_over_K` and evaluate `insertion_average` per band
+- **Impact:** sigma from the MD pressure, and the lower panels of md_eos_*_pressure.png, at chi >= 0.42 in 2D (bias 0.05-0.15, larger than the plotted error bars); negligible at chi <= 0.25
+- **Regression test:** experiments/tests/test_md_eos_thermo.py (`test_edge_cost_recovers_gaussian_edge`: a cost tilted across the band is recovered at K+, and the pooled value is shown to be biased)
+- **Fix:** `md_eos_thermo.edge_cost` splits the tracked waves into four bands and extrapolates the per-band cost linearly to k = K; `pressure_md` uses it and `edge_estimate` is removed
+
+## D-098 — Equilibration gate passes lanes that have not relaxed along the manifold
+- **Found:** 2026-11-18, edge structure factor by fifths of the production phase
+- **Status:** mitigated 2026-11-19 (detection only)
+- **Where:** experiments/slurm/md_eos_gpu.slurm, md_eos_gpu2.slurm, md_eos_gpu3.slurm (run lengths); experiments/scripts/md_eos_analysis.py (no stationarity check)
+- **Symptom:** the gate tests <Phi>/(M T), which equilibrates within the stiff directions, but relaxation along the flat directions scales as 1 / T; ln S just beyond K still drifts at T = 1e-6 in every run (2D chi = 0.25: 0.54 to 0.44 over production) and at T = 1e-4 for chi = 0.48 in 2D (-0.46 to -0.61)
+- **Repro:** ln of the mean of `edge_x` over each fifth of the records, per temperature
+- **Impact:** the T = 1e-6 pressure points of both figure sets and the T = 1e-4 point at chi = 0.48 (2D) are not equilibrium values; the T = 1e-2 results are stationary
+- **Regression test:** none yet
+- **Fix:** `md_eos_kink.stationary_lanes` excludes lanes whose first and last fifths of the production records differ by more than three blocked standard errors in <beta Phi> or in the edge structure factor; md_eos_plot.py still draws the unrelaxed T = 1e-6 points, and no run has yet been restarted from configurations annealed at higher T
+
+## D-099 — Compressibility route extrapolates S(k) to k = 0 with the wrong small-k form
+- **Found:** 2026-11-19, comparing C from k_B T / S(k -> 0) with C from the MD pressure at neighbouring chi
+- **Status:** open
+- **Where:** experiments/scripts/md_eos_plot.py (`c_md`)
+- **Symptom:** `c_md` fits C_k = [T / S(k) - n] / T by a line in (k/K)^2 over k < 0.6 K; in d = 2 at T = 1e-2 the binned C_k falls roughly linearly in k toward k = 0 (chi = 0.40: -1.9 at k < 0.05 K against -0.9 at 0.2-0.3 K), so the intercept is too close to zero (-1.24 against -2.26 +- 0.15 from the pressure route)
+- **Repro:** bin (T / s_mean - 1) / T of analysis_chi0.4000.npz (d2_N4096) in k/K and compare with `c_md`
+- **Impact:** the open circles of md_eos_*_dpdn.png and md_eos_*_vs_chi.png, and the MD points of md_eos_*_d2pdn2*.png, at chi = 0.35-0.45 in d = 2; a fit a + b q + c q^2 over q < 0.5 gives -1.9, -2.1, -1.0 at chi = 0.40, 0.42, 0.45 but -0.8 +- 0.3 at chi = 0.35, which still disagrees with the pressure route
+- **Regression test:** none yet
+- **Fix:** none in `c_md`; md_eos_kink.py uses fixed bins of q and the three-term fit instead
+
+
+## D-100 — md_eos_mixed.py uses the 2D N = 128 table as the small-size reference in any dimension
+- **Found:** 2026-11-20, running `md_eos_mixed.py --set d3_N8000` for the first time
+- **Status:** open
+- **Where:** experiments/scripts/md_eos_mixed.py (`--small` default `flows2d/N128`, `figure_low_t`)
+- **Repro:** `md_eos_mixed.py --set d3_N8000` prints "zeros of C in chi, 1e-3, N=128" from a d = 2 table evaluated with d = 3
+- **Impact:** the N = 128 curve of md_eos_d3_N8000_d2pdndT_lowT_ti.png is meaningless (file removed); d = 2 figures are unaffected
+- **Regression test:** none yet
+- **Fix:** none; no small-size d = 3 table exists, so the curve should be skipped when the table's dimension differs from the set's
+
+## D-101 — Error band of md_eos_curvature.py is computed from a two-table model while the curve uses four tables
+- **Found:** 2026-11-20, reading `resampled_terms` after the side tables (5e-3, 2e-2) were added to `th.Theory`
+- **Status:** open
+- **Where:** experiments/scripts/md_eos_curvature.py (`resampled_terms`)
+- **Repro:** `resampled_terms` builds `th.Theory(d, fits[0], fits[1])` without `sides`, whereas `__main__` passes `mp.side_fits(...)`
+- **Impact:** the shaded band of md_eos_*_d2pdn2*.png omits the errors of the side tables and of the centred temperature term; the central curve is unaffected
+- **Regression test:** none yet
+- **Fix:** none yet; resample the side tables as well
+
+## D-102 — Long-wave C_q averages 1 / S wave by wave and is biased upward for noisy waves
+- **Found:** 2026-11-29, regenerating the d = 1 figures from the complete md_grid/d1_N10000 ensemble (md_eos_maps.py failed with "four isochores or more")
+- **Status:** fixed
+- **Where:** experiments/scripts/md_eos_kink.py (`c_of_q`, now in md_eos_kink_fit.py)
+- **Symptom:** C_q = mean over waves of [T / S(q) - 1] / T is too large by about 1 / (n T) when the time average of a wave holds n independent samples; in d = 1 (N = 10000, slow long waves, n of about 4) c_low was 0.25 / T (19 +- 6 at chi = 0.30, T = 1e-2) and every row exceeded C_SE_MAX
+- **Repro:** `kf.c_of_q` on md_grid/d1_N10000/part0/analysis_chi0.3026.npz before the fix; averaging S over the bin before inverting gives 0.57 +- 0.15
+- **Impact:** every C from `c_of_q` (md_eos_maps caches, md_eos_crit_plot, md_eos_formula); in d = 2, 3, 4 the shift is below one standard error at T >= 5e-3 (d = 2, chi = 0.37, T = 5e-3: -0.93 to -1.03 +- 0.14); the d = 2 caches were not rebuilt
+- **Regression test:** experiments/tests/test_md_eos_kink.py::test_regression_D102_long_wave_c_is_unbiased_for_noisy_waves
+- **Fix:** S is averaged over lanes and waves of a bin before inversion, with a jackknife error; the q -> 0 fit uses N_FIT_GROUPS groups of waves treated the same way
+
+## D-103 — test_fit_recovers_a_sharp_kink fails for one drawn case
+- **Found:** 2026-11-29, running experiments/tests/test_md_eos_kink.py after D-102
+- **Status:** open
+- **Where:** experiments/scripts/md_eos_kink_fit.py (`fit_kink`) or the tolerance of the test
+- **Repro:** `test_fit_recovers_a_sharp_kink(delta=100.0, x_c=0.0, sign=-1.0, seed=43)`: fitted jump -147.3 against -100, outside the 35 % tolerance
+- **Impact:** unknown; the kink amplitude of a fit can be off by 47 % for some noise draws
+- **Regression test:** the failing property test itself
+- **Fix:** none yet
+
+## D-104: `c_of_q` aborts a whole gather when one run has too few small-q waves (fixed)
+
+- **Found:** 2026-11-30, regeneration job tn-grid-d4 (18656628) failed in `md_eos_maps.py --dim 4 --regather --grid`
+- **Where:** experiments/scripts/md_eos_kink_fit.py (`c_of_q`), introduced with the fix of D-102
+- **Repro:** a run with fewer than 13 waves below Q_FIT_MAX = 0.5 (d = 4, N = 4096): `AssertionError: enough small-q waves for the fit`
+- **Impact:** no d = 4 maps or figures from the complete grid; no wrong numbers
+- **Regression test:** `test_regression_D104_few_small_q_waves_give_no_limit_and_no_crash` (failed before, passes after)
+- **Fix:** c0 is (nan, nan) with fewer than N_FIT_MIN = 13 waves or fewer than four distinct group wavenumbers (second failure, job 18660616: waves on too few shells, rank-deficient fit; test `test_regression_D104_degenerate_shells_give_no_limit_and_no_crash`); the bins are still returned and `collect` drops non-finite values
+
+## D-105: `edge_cost` raises `LinAlgError` when the tracked waves lie on one shell (fixed)
+
+- **Found:** 2026-11-30, regeneration job tn-grid-d4 (18661509)
+- **Where:** experiments/scripts/md_eos_thermo.py (`edge_cost`)
+- **Repro:** d = 4, N = 4096, md_grid part0 chi = 0.0325: the 96 tracked waves above K share one |k|, so the weighted line in q - 1 through the bands is singular
+- **Impact:** the gather of d = 4 aborted; no wrong numbers. 39 of the 352 d = 4 grid runs have fewer than eight distinct |k| among the tracked waves (two to seven shells); their line fit runs but rests on few shells
+- **Regression test:** `test_regression_D105_one_shell_of_edge_waves_gives_no_edge_cost` (failed before, passes after)
+- **Fix:** sigma and its error are nan when the tracked waves span no range of q; the pooled value is returned; `collect` drops the non-finite sigma
+
+## D-106: `bare_bridge_integral` wrong inside K in d = 1 (fixed)
+
+- **Found:** 2026-11-30, while extending the reference hypernetted chain to d = 1 and d = 4
+- **Where:** experiments/scripts/md_eos_closure.py (`bare_bridge_integral`, d = 1 branch)
+- **Repro:** `bare_bridge_integral(1, np.array([0.5]), lower=0.0)` returned (1 - q/2)^2 = 0.5625; the fraction of pairs in the lens within unit distance is (3 - 2q)/4 = 0.5 for q < 1
+- **Impact:** none on stored results: the d = 1 branch was only called with q >= 1, where the formula is right; the continuation inside K is needed by the two-loop bridge function in d = 1 (`md_eos_rhnc.bare_bridge`)
+- **Regression test:** `test_regression_D106_bridge_integral_inside_K_in_one_dimension` (failed before, passes after)
+- **Fix:** (3 - 2q)/4 for q < 1
+
+## D-107: grid readers took the fractional positions `s_last` for absolute ones (fixed)
+
+- **Found:** 2026-11-30, first bridge extraction from the GRID ensemble: S just outside K of order N (9659 in d = 1, 776 in d = 3)
+- **Where:** experiments/scripts/md_eos_bridge_extract.py (`load`), experiments/scripts/md_eos_sk_profile.py (`gather_grid`), both written the same day
+- **Repro:** any grid analysis file: `s_last` lies in [0, 1) (md_eos_analysis.py stores r_final times the inverse basis); used without the factor L all phases k.x are small
+- **Impact:** the outputs of jobs 18683866-8 (md_bridge_grid) and 18683603 (md_eos_sk_profile_grid.npz) were wrong; none was used in a figure; all rerun
+- **Regression test:** `test_grid_profiles_pool_runs_of_equal_chi_by_lanes` and `test_grid_run_is_loaded_and_selected_by_its_own_chi` (fractional inputs; the first fails without the factor)
+- **Fix:** positions are s_last * L in both readers
+
+## D-108: d = 1 grid runs place K on a lattice wave; rounding decides whether that wave is constrained
+
+- **Found:** 2026-12-02, while enumerating the constrained waves of the grid runs for md_manybody.py
+- **Where:** preparation of experiments/trajectories/md_grid/d1_N10000 (the script that sets K was not traced)
+- **Repro:** part0/analysis_chi0.0203.npz has K L / 2 pi = 203.0 and M = 202 (the wave m = 203 is in neither the constrained nor the edge set); part0/analysis_chi0.0298.npz has K L / 2 pi = 298.00000000000006 and M = 298. 63 of the 353 runs leave the wave at |k| = K out, 290 constrain it
+- **Impact:** chi of the 63 runs is 1/N = 1e-4 below the value in the file name (the stored `chi` is M / (d N), so analyses use the right value); in those runs the first tracked edge wave is at k / K = (M + 2) / (M + 1) and the free wave at |k| = K enters no observable. d = 2, 3, 4 are not affected (no run has a wave within 1e-9 of K)
+- **Regression test:** none (not fixed). `md_manybody.reduce_run` takes the wave set that matches the stored M in either case; `test_wave_on_the_radius_is_left_out` covers the half-set
+- **Fix:** open; choose K between lattice waves when the d = 1 grid is next prepared
+
+## D-109: `md_eos_pseudogap_states.py` names its output by the grandparent directory, which two sets can share
+
+- **Found:** 2026-12-03, while reusing the script for the grid sets and the T = 1e-4 sets (md_ground_quench.py)
+- **Where:** experiments/scripts/md_eos_pseudogap_states.py (`__main__`, `dest = args.out / f"gap_{f.parent.parent.name}_..."`)
+- **Repro:** `--sets md_lowT/T1e-4/d2_N4096 md_crit/T1e-4/d2_N4096` gives `gap_T1e-4_chi<tag>.npz` for both sets, and every part of `md_grid/d3_N8000/part*` gives `gap_d3_N8000_chi<tag>.npz`; the second run with a given tag finds the file and is skipped without a message
+- **Impact:** none on stored results: the existing spectra (md_gap/d2_N*) came from sets whose grandparent directories differ (md_fine, md_kink, md_eos)
+- **Regression test:** none (not fixed). md_ground_quench.py builds its labels from the whole relative path and asserts that they are unique (`sources`)
+- **Fix:** open; label by the relative path of the set, as `md_ground_quench.sources` does
+
+## D-110: the edge value S(K+) of `dsweep_peak_analysis.smoother` is negative when a narrow peak lies within the kernel width of K
+
+- **Found:** 2026-12-03, while adding the S(K+) row to sk_peak_chi.png
+- **Where:** experiments/scripts/dsweep_peak_analysis.py (`smoother`, `peak_of`: `s_edge = curve[0]`, the local-quadratic regression evaluated at k = K with kernel width 0.04 K)
+- **Repro:** d = 1 MD (md_grid/d1_N10000) at chi = 0.470, k_B T = 1e-3: `s_edge` = -10.57 +- 0.08, while the shells in K < k <= 1.1 K average 11.6; also -8.1 at k_B T = 1e-4 and -0.69, -1.11 in the N = 1000 ground states at chi = 0.469, 0.479. S(k) >= 0, so the value is an overshoot of the quadratic fit across the peak at k = pi, which is within 0.1 K of the edge for chi >= 0.45
+- **Impact:** the edge value, the contrast S_int - S(K+) and the relative contrast are wrong in d = 1 for chi >= 0.46 (and biased wherever S changes by its own size within 0.04 K of the edge); peak positions are not affected. No stored figure used the edge value in that range before sk_peak_chi.png, which leaves the non-positive values out
+- **Regression test:** none (not fixed)
+- **Fix:** open; a one-sided estimator that is positive by construction (e.g. a local fit of ln S, or the mean of the first shells beyond K) where the peak is within 2 bw of K
+
+## D-111: `md_ground_analysis.local_fit` raises on a window whose rows share too few values of chi
+
+- **Found:** 2026-12-03, on the first d = 1 run of md_ground_analysis.py (the script was written the same day and had only run in d = 3 and 4)
+- **Where:** experiments/scripts/md_ground_analysis.py (`local_fit`: the window was accepted on its number of rows alone)
+- **Repro:** `local_fit(x, y, se, at=[0.3], half=0.05, degree=2)` with four rows at x = 0.30, 0.30, 0.31, 0.31 raises `numpy.linalg.LinAlgError: Singular matrix`; the insertion-cost rows of d = 1 hold the same chi at 1e-4 and 1e-3, and a window of half-width 0.02 can hold four rows at two chi
+- **Impact:** `md_ground_analysis.py --dim 1` stopped before writing its summary; no stored result was affected
+- **Regression test:** `test_regression_D111_local_fit_needs_distinct_abscissae` (fails without the fix: LinAlgError, or a finite fit of an undetermined polynomial)
+- **Fix:** a window is fitted only if it holds degree + 2 rows and degree + 1 distinct x; otherwise the row is nan
+
+
+## D-112: `md_wave_parity.load_states` assumed one temperature per run file
+
+- **Found:** 2026-12-03, on the first GPU run of md_wave_parity.py (written the same day)
+- **Where:** experiments/scripts/md_wave_parity.py (`load_states`: `assert np.allclose(temps, temps[0])`)
+- **Repro:** `load_states("experiments/trajectories/md_grid/d3_N8000/part0/analysis_chi0.1001.npz")` raises `AssertionError: ... one temperature`; 16 values of chi of every grid hold a ladder of temperatures in one file, one lane each
+- **Impact:** array task 0 of job 18924812 stopped after two runs; the two files it had written (scalar `temp`) were deleted and no result used them
+- **Regression test:** `test_regression_D112_load_states_keeps_every_temperature` (the first version failed in the job with the assertion above)
+- **Fix:** `load_states` returns the temperature of every finished lane and the output stores `temp` per state
+
+## D-113: the "long-wave" C of the maps and of `md_eos_mixed_plot.py` is an average over q < 0.3 K, not the limit q -> 0
+
+- **Found:** 2026-12-04, while comparing the per-run (dp/dn)_T with the ground-state prediction (md_pressure_temperature.py)
+- **Where:** experiments/scripts/md_eos_maps.py (`KEYS`, `gather`: `c_low`), experiments/scripts/md_eos_mixed_plot.py (panel (a) and the differences of panel (b)), `--route longwave` of md_eos_phase_tn_plot.py; `c_low` is the mean of C_q = [T / S(q) - 1] / T over the constrained waves with q < 0.3 K (md_eos_kink_fit.c_of_q), documented in those scripts as (T / S(k -> 0) - 1) / T
+- **Repro:** `md_pressure_temperature.py --dim 2`, then compare `c0` (the q -> 0 extrapolation of the same runs) with `c_low` in md_pressure_temperature_d2_points.npz: for 0.34 <= chi <= 0.46 the mean of c0 - c_low is -0.77 +- 0.05 at k_B T = 1e-2 v_0 n (11 runs), -0.50 +- 0.06 at 3e-2, -0.37 +- 0.04 at 5e-2 and -0.14 +- 0.02 at 1e-1; for chi <= 0.30 it is within 0.04 of zero at 3e-2 and above
+- **Impact:** for chi > 1/3 in d = 2 the plotted C understates the magnitude of the negative (dp/dn)_T - v_0 n by up to 0.8 (C_q depends on q there), e.g. chi = 0.389, tau = 3e-2: -0.68 +- 0.02 (q < 0.3 K) against -1.30 +- 0.05 (q -> 0); the pressure route (`cp`, `mp`) and the zeros quoted from it are not affected; at the first minimum of C against chi at k_B T = 1e-2 v_0 n the two differ in every dimension: -0.40 +- 0.05 (q < 0.3 K) against -1.10 +- 0.32 (q -> 0) in d = 1, -1.18 +- 0.06 against -2.13 +- 0.22 in d = 2, +0.07 +- 0.01 against -0.24 +- 0.05 in d = 3 (the q < 0.3 K average shows no negative C there), +0.28 +- 0.06 against -0.35 +- 0.29 in d = 4
+- **Regression test:** none yet
+- **Fix:** open (use `c0`, at the price of errors two to three times larger, or state the q-range in the labels)
+
+## D-114: `md_eos_identity.edge_parts` raises on a run whose edge waves share one shell
+
+- **Found:** 2026-12-04, in the batch reduction of d = 4 for md_eos_identity_corr.py (job 18985014, task 4)
+- **Where:** experiments/scripts/md_eos_identity.py (`edge_parts`: the weighted line over the N_BANDS bands of q - 1)
+- **Repro:** `edge_parts(x, np.full(96, 1.0102), 1e-2, rng)` raises `numpy.linalg.LinAlgError: Singular matrix`; the run md_grid/d4_N4096/part0/analysis_chi0.0298.npz (chi = 0.0325, 96 edge waves, one value of |k|) is the only one of the 408 files of d = 4 with this property
+- **Impact:** the whole reduction of d = 4 stopped with no output; no figure used a wrong value
+- **Regression test:** `test_regression_D114_edge_parts_on_a_single_shell` (failed with the error above before the fix)
+- **Fix:** when every band has the same q, `edge_parts` returns the weighted mean over the bands, i.e. the value at that shell, instead of fitting a line
+
+## D-115: in d = 1 the ground-state S(K+) behind the general treatment disagrees with the MD cost of the edge wave at chi <= 0.12
+
+- **Found:** 2026-12-04, when the random-phase and mean-field curves were added to md_pressure_temperature_plot.py
+- **Where:** experiments/overleaf/slides/figures/md_ground_summary_d1.npz (`gs_edge`, the mean of S over K < k <= 1.03 K of the 8 states per chi quenched from MD at k_B T = 1e-4; md_ground_analysis.py), read by `md_pressure_temperature.ground_cost`
+- **Repro:** `gs_edge` of d = 1 is 5.62 +- 0.37 at chi = 0.100, 3.73 +- 0.35 at 0.109, 2.94 +- 0.38 at 0.120 and 1.54 +- 0.10 at 0.140, whereas the MD pressure at chi = 0.100 follows ln S(K+) = 0: the mean |y - y_theory| over the 4 temperatures with tau <= 1e-2 is 0.178 for the general treatment and 0.017 for the random-phase approximation
+- **Impact:** the solid line of md_pressure_temperature_d1.png at chi = 0.100 lies 0.18 below the MD points; whether the quenched states, the edge window (few wavevectors in d = 1) or the identification of the cost with ln of the mean of S is at fault is not established; d = 2 to 4 are not affected (mean deviation 0.022 to 0.024)
+- **Cause (2026-12-07):** the d = 1 MD runs at k_B T = 1e-4 v_0 n are not stationary at the waves just beyond K. In md_grid/d1_N10000 at chi = 0.100 the mean of |rho_q|^2 / N over the 10 tracked waves with K < q <= 1.01 K (`edge_x`) falls through the recorded window (t = 2010 to 6000, 8 lanes) as 38.8, 33.0, 28.1, 24.0, 20.8, 17.8, 15.1, 12.9 in eight successive blocks, a relaxation time of about 3000 time units for S - 1; at 1e-3 and 1e-2 it is stationary at 1.0 to 1.1. The lanes start from Poisson/L-BFGS ground states, which carry a narrow maximum of S(k) at K+; at 1e-4 that maximum has not relaxed, and the ground states quenched from the final configurations inherit it (S = 12.1 for K < k <= 1.01 K, 2.4 to 1.03 K, 1.3 to 1.1 K; the window of `gs_edge` averages these to 5.6). The ratio of the first to the last block exceeds 1.3 (either way) in 32 of the 37 d = 1 runs at 1e-4 with 0.095 < chi < 0.5 (median 2.4), in 1 of 31 at 1e-3, and at 1e-4 in 1 of 55 runs in d = 2 and in none of 35 in d = 3 or d = 4. `status` and `equil_gate` do not flag these runs: they test the constrained waves only
+- **Scope:** every d = 1 quantity taken from the MD at 1e-4 or from the ground states quenched from it: `gs_edge` and the general treatment built on it (md_pressure_temperature*_d1.png, the d = 1 ground-state C_0), and the d = 1 ground-state and 1e-4 series of md_eos_mixed_edge.png, md_eos_mixed_peak.png and md_eos_mixed_g2.png
+- **Regression test:** none yet
+- **Fix:** partial (2026-12-07). The d = 1 ground states were quenched again from the MD at k_B T = 1e-3 v_0 n (31 values of chi, experiments/trajectories/md_ground_T1e-3/d1; `md_ground_edge.py` writes their S(K+) to md_ground_edge_d1_T1e-03.npz), and md_pressure_temperature_plot.py, md_pressure_temperature_phs_plot.py and md_pressure_derivative_phs_plot.py read that file in d = 1 (`REQUENCHED`). S(K+) at chi = 0.100 is now 1.10 +- 0.09 (5.62 before), flat over K < k <= 1.3 K, and the mean |y - y_theory| of the general treatment at chi = 0.100 is within the symbols at every temperature except 1e-4, whose MD value is itself from a run that is not stationary. Still open: the other d = 1 figures listed under Scope read the states quenched from 1e-4; the d = 1 MD below 1e-3 (also 7, 4 and 2 of 16 runs at 2e-4, 3e-4 and 5e-4 drift by more than a factor 1.3) needs runs to t of order 2e4, and a stationarity test on `edge_x`
+
+## D-116: the lobes of h in `md_eos_h_features_plot.features` began at the zero of the raw curve, not of the smoothed one
+
+- **Found:** 2026-12-07, while tabulating the lobes of h = g_2 - 1 for md_eos_h_lobes_plot.py
+- **Where:** experiments/scripts/md_eos_h_features_plot.py (`features`: `lobes(mid, smooth(h), zero, ...)` with `zero = first_zero(mid, h)`); the lobes are those of the smoothed h, but the search began at the first zero of the unsmoothed h
+- **Repro:** `features(MID, EDGES, 1 - 0.5 exp(-x / 4) cos(0.859375 x - 0.4), noise)` on bins of width 0.2 gave a decay length of 6.4 for noise = 1e-4 (a first "lobe" of size 0.003 from the bin after the zero, where the smoothed curve is still negative) and nan for noise = 5e-3 (that lobe is below `AMP_Z` errors, so the list of lobes ended at once); the length of the curve is 4.0
+- **Impact:** panel (e), the decay length xi K, of the first md_eos_h_features_d2.png (2026-12-07) held spurious values near 20 at chi < 0.25, e.g. ground states 22.7 at chi = 0.160, 19.8 at 0.191, 23.0 at 0.201 and 16.9 at 0.230, and MD at k_B T = 1e-2 v_0 n 18.2 at chi = 0.141, 17.7 at 0.180 and 17.1 at 0.201; three runs at 1e-2 had no length. After the fix these are 11.3, 10.4, 10.9, 9.6 and 10.3, 10.4, 9.3, every run has a length, and no value exceeds 15 except one (23.1 at chi = 0.375, 1e-2, where the lobes reorganise). Panels (a) to (d) do not use the lobes and are unchanged. The figure and its JSON were regenerated
+- **Regression test:** `test_regression_D116_lobes_start_at_the_zero_of_the_smoothed_curve` (failed with 6.4 and nan before the fix)
+- **Fix:** `features` and `md_eos_h_lobes_plot.extrema` begin the lobes at the first zero of the smoothed curve
