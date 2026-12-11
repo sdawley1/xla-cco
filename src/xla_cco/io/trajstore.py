@@ -23,8 +23,9 @@ Samuel J. Dawley
 
 # ----- standard library -----
 import json
+import os
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, BinaryIO, Dict, Optional, Tuple
 
 # ----- numerics -----
 import numpy as np
@@ -43,8 +44,24 @@ FRAME_DTYPE = np.dtype("<f8")
 class TrajectoryWriter:
     """Append frames for one trajectory, then finalize with ``close``."""
 
-    def __init__(self, prefix: Path, n_particles: int, dim: int) -> None:
-        """Create (truncate) the frame file at ``prefix``."""
+    def __init__(
+        self,
+        prefix: Path,
+        n_particles: int,
+        dim: int,
+        *,
+        keep_frames: Optional[int] = None,
+    ) -> None:
+        """Open the frame file at ``prefix``.
+
+        ``keep_frames=None`` creates (truncates) it. An integer k >= 0 reopens
+        an existing frame file without rewriting it: the file is cut to exactly
+        k frames (dropping later frames and a partial trailing frame) and
+        appends continue after frame k, so ``append`` and ``close`` behave as
+        if those k frames had been appended by this writer (``n_frames`` = k).
+        Raises ValueError if k < 0, the file is missing or it holds fewer than
+        k whole frames (the file is then left unchanged).
+        """
         if n_particles < 1 or dim < 1:
             raise ValueError("n_particles and dim must be >= 1")
         if not prefix.parent.is_dir():
@@ -52,7 +69,22 @@ class TrajectoryWriter:
         self.prefix = prefix
         self.frame_shape: Tuple[int, int] = (n_particles, dim)
         self.n_frames = 0
-        self._fh = open(f"{prefix}.positions.f64", "wb")  # noqa: SIM115
+        path = Path(f"{prefix}.positions.f64")
+        self._fh: BinaryIO
+        if keep_frames is None:
+            self._fh = open(path, "wb")  # noqa: SIM115
+            return
+        if keep_frames < 0:
+            raise ValueError(f"keep_frames must be >= 0, got {keep_frames}")
+        if not path.is_file():
+            raise ValueError(f"keep_frames={keep_frames}: {path} is missing")
+        size = keep_frames * n_particles * dim * FRAME_DTYPE.itemsize
+        if path.stat().st_size < size:
+            raise ValueError(f"{path} holds fewer than keep_frames={keep_frames}")
+        self._fh = open(path, "r+b")  # noqa: SIM115
+        self._fh.truncate(size)
+        self._fh.seek(size)
+        self.n_frames = keep_frames
 
     def append(self, frames: np.ndarray) -> None:
         """Append (k, N, d) float64 frames (k may be 0)."""
@@ -63,11 +95,27 @@ class TrajectoryWriter:
         self._fh.write(np.ascontiguousarray(frames, dtype=FRAME_DTYPE).tobytes())
         self.n_frames += int(frames.shape[0])
 
+    def flush(self) -> None:
+        """Flush the appended frames to the frame file and ``os.fsync`` it.
+
+        Afterwards ``P.positions.f64`` holds every frame appended so far on
+        disk, before ``close`` (e.g. for a restart after the process is
+        killed); appending may continue. Must not be called after ``close``
+        (the frame file is closed: raises ValueError).
+        """
+        self._fh.flush()
+        os.fsync(self._fh.fileno())
+
     def close(self, arrays: Dict[str, np.ndarray], meta: Dict[str, Any]) -> None:
-        """Write per-iteration arrays and metadata, then close the frame file."""
+        """Close the frame file, then write per-iteration arrays and metadata.
+
+        The frame file is closed first, also when ``meta`` is rejected
+        (ValueError), so no handle leaks (D-126); a later ``close`` with valid
+        arguments still writes the arrays and metadata.
+        """
+        self._fh.close()  # closing twice is a no-op
         if "frame_shape" in meta or "n_frames" in meta:
             raise ValueError("meta must not set frame_shape or n_frames")
-        self._fh.close()
         with open(f"{self.prefix}.npz", "wb") as fh:
             np.savez(fh, **arrays)  # type: ignore[arg-type]
         full = dict(meta, frame_shape=list(self.frame_shape), n_frames=self.n_frames)
