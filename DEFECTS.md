@@ -107,6 +107,7 @@ Statuses:
 | D-129 | fixed | `cli/sequential.py` (`run`) | A fresh run over a prefix that already held a run left the earlier run's `S_Success`, checkpoint and path files in place where it did not rewrite them, so a stale Success pack could pass for the new result. A fresh run over an existing state or log is now refused. Found before any production run. |
 | D-130 | fixed | `tests/property/test_constraints_props.py` | The property test of `count_at_chi` drew a fraction of chi from (0, 1], so under the CI profile (300 derandomized examples) `frac * chi` underflowed to 0.0 and the correct refusal of chi = 0 failed the test. Test defect only; the library is unchanged. |
 | D-131 | fixed | `experiments/scripts/md_eos_overview_film.py` | `trail` put a curve behind the marker only if `x <= at`; a marker at a turning point computed with a rounding error just short of the end made the curves at the end (within `CHI_TOL`) count as ahead of it, with opacity 0 instead of full. Found by the mirror property test; the rendered loop is unaffected, since its markers sit at the curves' own chi. |
+| D-132 | open | `experiments/scripts/md_eos_kappa_t.py`, `md_eos_maps.thermo` | In d = 2 the pressure-route stiffness 1 + C_p tau of the fitted surfaces and the measured long-wave 1 + C tau = k_B T / (v_0 n S(0)) disagree above chi_c: at chi = 0.38, tau = 0.03 they give 0.952 and 0.979 +/- 0.0006. The kappa_T curves drawn so far used the pressure route; panel (a) of `kappa_inv_t_shu_lj_hd_d2.png` now uses the long-wave route. |
 
 ## D-006 — `unit_ball_volume` is not bit-equal to the C++ hard-coded constants
 - **Found:** 2026-11-05, by the T4 auditor's preview parity
@@ -931,3 +932,12 @@ Statuses:
 - **Impact:** none on the rendered films (the marker of every frame sits at the chi of a curve and both go through the same arithmetic); a failing property test
 - **Regression test:** experiments/tests/test_md_eos_overview_film.py::test_regression_D131_marker_rounded_short_of_a_turn_keeps_the_end_curves (Hypothesis over lo, span and the offset beyond the end, repro pinned by `@example`); seen to fail before the fix
 - **Fix:** a curve counts as behind the marker if `x <= at + 1e-9`
+
+## D-132: the pressure route and the long-wave route give different kappa_T above chi_c
+
+- **Found:** 2026-12-12, overlaying the MD state points on the kappa_T^-1 curves of `kappa_inv_t_shu_lj_hd_d2.png`
+- **Where:** experiments/scripts/md_eos_kappa_t.py (default route: C_p = y - chi y_chi - y_L from the sigma and u surfaces of `md_eos_maps.thermo`) against the long-wave C = (T / S(k -> 0) - 1) / T of each run (`md_eos_maps_d2_points.npz`, key `c_low`)
+- **Repro:** d = 2, N = 4096: at chi = 0.3797, tau = 0.03, 1 + C_p tau = 0.9519 and 1 + C tau = 0.9793 +/- 0.0006; chi = 0.3893: 0.9538 against 0.9799; chi = 0.4508, tau = 0.02: 0.9907 against 1.0009; below chi = 0.31 the two agree within 0.003
+- **Impact:** the depth of the kappa_T peak (kappa_T^-1 dip) above chi_c differs by a factor of about 2.5 between routes; every kappa_T figure drawn from the pressure route (`md_eos_kappa_t_d2.png`, `md_eos_kappa_inv_t_d2.png`) carries the deeper dip. Not resolved: either the chi- and ln tau-derivatives of the fitted surfaces are biased where the surfaces bend, or S(k -> 0) from the smallest wavevectors of a finite cell is not the thermodynamic limit, or both
+- **Regression test:** none yet (cause unknown); `experiments/tests/test_md_eos_kappa_t.py::test_isochores_take_c_of_the_chosen_route` covers the route switch added meanwhile
+- **Fix:** none yet. `md_eos_kappa_t.py --route long-wave` fits the measured long-wave C instead (all runs; its curves meet the points with rms (residual / se) = 1.74 over 375 points), written to `md_eos_kappa_t_d2_longwave.npz`
