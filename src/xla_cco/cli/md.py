@@ -81,6 +81,7 @@ from xla_cco.dynamics.state import MDResult, MDSettings, MDState, Waves
 from xla_cco.energy import StealthyEnergy, make_stealthy_energy
 from xla_cco.kvectors import chi_from_count, enumerate_kvectors
 from xla_cco.minimize.result import STATUS_RUNNING
+from xla_cco.potentials import POTENTIALS, with_potential
 
 # ============================================================
 # CONSTANTS
@@ -174,6 +175,15 @@ def _add_system_args(p: argparse.ArgumentParser) -> None:
         help="track all waves with |k| < k-track (default 2K)",
     )
     p.add_argument("--k-chunk", type=int, default=None, help="energy k-chunk")
+    p.add_argument(
+        "--potential",
+        choices=POTENTIALS,
+        default="step",
+        help="profile of v~(k) / v_0 on |k| < K (xla_cco.potentials)",
+    )
+    p.add_argument(
+        "--power-m", type=int, default=2, help="exponent of --potential power"
+    )
     assert p.get_default("indices") is None, "default: all ground states"
     assert p.get_default("k_track") is None, "default: 2K"
 
@@ -502,7 +512,10 @@ def build_system(
     k_outer, m = resolve_k(args, basis)
     k_track = 2.0 * k_outer if args.k_track is None else float(args.k_track)
     _require(k_track >= k_outer, f"--k-track {k_track!r} must be >= K {k_outer!r}")
-    kset = enumerate_kvectors(basis, 0.0, k_outer)
+    _require(args.power_m >= 0, f"--power-m {args.power_m!r} must be >= 0")
+    kset = with_potential(
+        enumerate_kvectors(basis, 0.0, k_outer), args.potential, args.power_m
+    )
     box = Box(basis=jnp.asarray(basis))
     energy = make_stealthy_energy(box, kset, chunk_size=args.k_chunk)
     waves = md_run.make_waves(basis, k_outer, k_track)
@@ -519,7 +532,10 @@ def build_system(
         "chi": chi_from_count(m, n, d),
         "n_waves": w,
         "n_constrained": n_c,
+        "potential": args.potential,
     }
+    if args.potential == "power":
+        info["power_m"] = int(args.power_m)
     return energy, waves, info  # fmt: skip
 
 
@@ -770,6 +786,8 @@ def fingerprint(
     assert len(digest) == 64, "need the input's sha256"
     fp = {k: getattr(args, k) for k in FINGERPRINT_ARGS}
     fp.update(input_sha256=digest, M=info["M"], K=info["K"])
+    if args.potential != "step":  # step: the fingerprint of earlier checkpoints
+        fp.update(potential=args.potential, power_m=int(args.power_m))
     out: Dict[str, Any] = json.loads(json.dumps(fp))
     assert out.keys() == fp.keys(), "fingerprint keys survive JSON"
     return out
