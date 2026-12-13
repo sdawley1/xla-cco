@@ -42,7 +42,8 @@ class KSet:
     k_sq : np.ndarray
         (M,) float64 squared moduli (C++ Modulus2 summation order).
     weights : np.ndarray
-        (M,) float64, all ones ("step" potential).
+        (M,) float64 weights w_k of the energy; all ones ("step" potential)
+        as enumerated, replaced by ``xla_cco.potentials.with_potential``.
     k_inner : float
         Inner cutoff K1.
     k_outer : float

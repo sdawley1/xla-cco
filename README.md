@@ -52,6 +52,39 @@ use a GPU node (`--device gpu`, the default) with `UV_PROJECT_ENVIRONMENT=.venv-
   cause (`JAX_PLATFORMS` hiding the GPU, no `--gres=gpu`, wrong environment,
   missing CUDA libraries) and never falls back to the CPU.
 
+## Sequential constraint addition
+
+`xla_cco.cli.sequential` imposes the wavevectors of a stealthy k-set one at a
+time in order of |k|; after each addition every member of the batch is relaxed
+from its last ground state to Phi < `--tol`. A member that fails is retried
+from randomly displaced positions (`--retries`, `--kick`), then frozen at its
+last ground state. The bundled d = 3, N = 100 starts, to chi = 0.05 (13
+wavevectors), with a checkpoint at chi = 0.035 (9 wavevectors):
+
+```bash
+JAX_PLATFORMS=cpu uv run --no-sync python -m xla_cco.cli.sequential \
+    --dim 3 --load tests/data/inputs/poisson_d3_n100 --chi 0.05 \
+    --checkpoint-chi 0.035 --k-fixed 1 --save out/seq --device cpu
+```
+
+Outputs (prefix `S`): `S.ConfigPack` (last ground state of every member),
+`S_Success.ConfigPack` (members that reached the target),
+`S_chi<chi>.ConfigPack` per checkpoint (its count is added to the schedule),
+`S_path<i>` trajectories (`--full-path`, default member 0), `S_steps.npz`
+(per-step energies, statuses, attempts), `S_state.npz` (restart state for
+`--resume`) and `S_log.json`. With `--k-fixed K`, the Success and
+checkpoint packs are written in the cell in which the constraint set is
+|k| < K. Python entry points: `constraint_schedule`, `count_at_chi`,
+`sequential_relax`, `fixed_k_basis`.
+
+- A chi maps to the count of wavevectors with |k| < K(chi) (`count_at_chi`), the
+  count of a direct quench at chi, for the target (`--chi`) and for every
+  `--checkpoint-chi` alike.
+- A stopped run continues with `--resume` under the same prefix; a new run needs a
+  new prefix (a prefix holding `S_state.npz` or `S_log.json` is refused).
+- Packs written with `--k-fixed` are in the fixed-K cell and are not inputs for
+  `--load`.
+
 ## Quickstart: Python
 
 ```python

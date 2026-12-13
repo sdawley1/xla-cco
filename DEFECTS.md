@@ -97,6 +97,17 @@ Statuses:
 | D-119 | fixed | `experiments/scripts/md_eos_core_onset.py` (`series_zero`) | The lowest positive root of the series for g_2(0) was selected with an absolute tolerance of 1e-9 on the imaginary part, so that a double root, which the eigenvalue solver returns as a pair with imaginary parts near 1e-8, was reported as no root (nan). No stored number is affected: none of the tabulated series has a double root. |
 | D-120 | fixed | `experiments/scripts/md_eos_core_onset_loops.py` (`orders`) | The two-loop bridge function enters the recursion by linear interpolation of 41 Monte Carlo points spaced by 0.025, and the three-loop one as bin means of width 0.025; neither the interpolation error nor the noise of the points is in the quoted precision. c_3 moves from -0.0050 to -0.0024(2) in d = 2 and from -2.8871 to -2.8850(10) in d = 3; c_4 and the zeros of g_2(0) move by less than their errors. The recursion now takes both tables in bins of 0.005, and the stored summaries, figures and report tables are rebuilt. |
 | D-121 | fixed | `experiments/scripts/md_eos_core_onset_loops.py` (`pade_root`) | The lowest positive root of the numerator of a Pade approximant was reported as its zero even when a pole of the approximant sits at the same place and cancels it (d = 1 series through fifth order, [4/1]: 0.034). No stored number is affected. |
+| D-122 | fixed | `minimize/sequential.py` (`sequential_relax`), `cli/sequential.py` | The check that starts at `m_start > 0` are ground states compared the re-evaluated energy with the tolerance the minimiser had stopped at. Stored ground states sit just below it (up to 0.995 tol) and re-evaluation moves Phi by rounding (4.4e-5 relative), so a segmented or resumed run could be refused permanently. The check now allows `START_SLACK = 10` times the tolerance; the criterion for advancing is unchanged. Found before any production run. |
+| D-123 | fixed | `minimize/sequential.py` (`_check_settings`) | A negative seed, a non-finite or non-positive kick, a kick growth below 1 and a bad retry count passed validation and the run died at its first retry, after callers had saved earlier steps. They now raise before the first energy is built. |
+| D-124 | fixed | `cli/sequential.py`, `io/trajstore.py` (`TrajectoryWriter`) | The restart state of `xla_cco.cli.sequential` claimed path frames that were still in the write buffer, and a resumed run rewrote the saved frames from memory; a kill then left frame files shorter than the state claimed and `--resume` refused. The writer gained `flush()` and `keep_frames`; the state is written after a flush and a resumed run continues the frame file in place. Found before any production run. |
+| D-125 | fixed | `experiments/scripts/sequential_groundstates.py` | A resumed run accepted any state file in its folder: two jobs that split the Poisson starts with `--first` continued each other's members and wrote ensembles under the wrong member labels. The run's identity is now stored and compared, and file names carry the range of starts. Found before any production run. |
+| D-126 | fixed | `io/trajstore.py` (`TrajectoryWriter.close`) | `close` validated its arguments before closing the frame file, so a rejected call leaked the open handle (ResourceWarning; `test_writer_rejects_bad_input` failed under `-W error`). |
+| D-127 | fixed | `cli/sequential.py` (`run`) | A run of `xla_cco.cli.sequential` refused by the ground-state check of its starts (`--m-start`, `--chi-start`) had already opened its path files, which truncated the frame file of an earlier run under the same prefix and leaked the handle. The starts are now checked before any file is opened. Found before any production run. |
+| D-128 | fixed | `cli/sequential.py`, `experiments/scripts/sequential_groundstates.py`, `experiments/scripts/sequential_compare_plot.py` | The target of a sequential run counted the wavevectors with \|k\| < K(chi), as every direct quench does, but a checkpoint at chi took the largest shell end with `chi_from_count <= chi`, which holds fewer constraints (N = 400, d = 2: 158 against 162 at chi = 0.20); the comparison script did not check the counts. One function, `count_at_chi`, now maps chi to a count for targets and checkpoints, and the comparison refuses files of different counts. Found before any production run. |
+| D-129 | fixed | `cli/sequential.py` (`run`) | A fresh run over a prefix that already held a run left the earlier run's `S_Success`, checkpoint and path files in place where it did not rewrite them, so a stale Success pack could pass for the new result. A fresh run over an existing state or log is now refused. Found before any production run. |
+| D-130 | fixed | `tests/property/test_constraints_props.py` | The property test of `count_at_chi` drew a fraction of chi from (0, 1], so under the CI profile (300 derandomized examples) `frac * chi` underflowed to 0.0 and the correct refusal of chi = 0 failed the test. Test defect only; the library is unchanged. |
+| D-131 | fixed | `experiments/scripts/md_eos_overview_film.py` | `trail` put a curve behind the marker only if `x <= at`; a marker at a turning point computed with a rounding error just short of the end made the curves at the end (within `CHI_TOL`) count as ahead of it, with opacity 0 instead of full. Found by the mirror property test; the rendered loop is unaffected, since its markers sit at the curves' own chi. |
+| D-132 | open | `experiments/scripts/md_eos_kappa_t.py`, `md_eos_maps.thermo` | In d = 2 the pressure-route stiffness 1 + C_p tau of the fitted surfaces and the measured long-wave 1 + C tau = k_B T / (v_0 n S(0)) disagree above chi_c: at chi = 0.38, tau = 0.03 they give 0.952 and 0.979 +/- 0.0006. The kappa_T curves drawn so far used the pressure route; panel (a) of `kappa_inv_t_shu_lj_hd_d2.png` now uses the long-wave route. |
 
 ## D-006 — `unit_ball_volume` is not bit-equal to the C++ hard-coded constants
 - **Found:** 2026-11-05, by the T4 auditor's preview parity
@@ -831,3 +842,102 @@ Statuses:
 - **Impact:** none on stored numbers: the [3/1] and [2/2] zeros of md_eos_core_onset_loops_d2_summary.json (0.3531, 0.3536) and _d3_summary.json (0.2853, 0.2857) are unchanged by the fix to all digits. Only the d = 1 fifth-order summary, written the same day, held the spurious value
 - **Regression test:** experiments/tests/test_md_eos_core_onset_loops.py::test_regression_D121_pade_zero_cancelled_by_a_pole (failed with 0.0338 before the fix); property test `test_pade_root_skips_a_cancelled_pair`
 - **Fix:** `pade_root` discards a root of the numerator that lies within POLE_TOL = 0.05 (relative) of a root of the denominator
+
+## D-122: the start check of `sequential_relax` at `m_start > 0` used the tolerance the minimiser stops at
+
+- **Found:** 2026-12-11, independent review of experiments/scripts/sequential_groundstates.py, which calls `sequential_relax` once per segment of 50 steps with `m_start` equal to the count reached (784 re-checks with a segment of one step)
+- **Where:** src/xla_cco/minimize/sequential.py (`sequential_relax`: starts rejected unless their energy on the first `m_start` wavevectors is below `settings.lbfgs.energy_tol`); the same comparison in src/xla_cco/cli/sequential.py (`_fresh_state`) for `--m-start` and `--chi-start`
+- **Repro:** the minimiser stops at the first energy below the tolerance, so accepted states sit just below it: at tol = 1e-20 the stored energies reach 0.9926 tol (0.995 tol in a second set of runs) and 3.7 % of them exceed 0.9 tol. Re-evaluating a stored state at another padded capacity or batch shape changes Phi by up to 4.4e-5 relative (rounding of a sum of N unit phases that cancels to 1e-10). A state inside that margin raises `ValueError` on the next call, and again on every restart. No failure occurred in the 784 re-checks; the measured margins give about 1.6e-5 per member and segment
+- **Impact:** none on stored data: no production run existed. A run of 10 to 100 members at N = 4096 (about 130 segments) would have stopped for good with a probability of a few percent to about 20 %
+- **Regression test:** tests/unit/test_sequential.py::test_regression_D122_start_within_rounding_of_tol_is_accepted (raised `ValueError` at 1 + 4.4e-5 times the tolerance before the fix); property test `test_start_slack_property` with `@example` at 1 + 4.4e-5, 0.9926 and `START_SLACK`; tests/integration/test_sequential_cli.py start-check tests for the command line
+- **Fix:** module constant `START_SLACK = 10.0`; a start is accepted when its energy is below `START_SLACK * energy_tol` (non-ground-state starts lie at 2e18 tol or more); a member still advances only with energy below the tolerance. The command line imports the constant (`check_start_energies`)
+
+## D-123: settings of `sequential_relax` that fail at the first retry were accepted at the start
+
+- **Found:** 2026-12-11, by two independent reviews (the driver's, and the command line's through `--seed -1`)
+- **Where:** src/xla_cco/minimize/sequential.py (`_check_settings`)
+- **Repro:** `SequentialSettings(seed=-1)` ran until the first failed step and then raised NumPy's `ValueError` from `default_rng([seed, member, m, attempt])`; `kick=inf` raised an `AssertionError` at the same point. In the command line two segments had been saved by then
+- **Impact:** none on stored data; a long run with such a setting would have been lost at its first retry
+- **Regression test:** tests/unit/test_sequential.py::test_regression_D123_bad_settings_are_rejected_before_the_first_step (16 cases; neither `energy_fn` nor `relax_fn` is called)
+- **Fix:** `_check_settings` runs first in `sequential_relax` and raises `ValueError` for an energy tolerance that is not finite and positive, a seed or retry count that is not an integer >= 0, a kick that is not finite and positive, and a kick growth that is not finite and >= 1; the ranges are in the `SequentialSettings` docstring
+
+## D-124: the restart state of `xla_cco.cli.sequential` claimed path frames that were not on disk
+
+- **Found:** 2026-12-11, independent reviews of src/xla_cco/cli/sequential.py with hard kills (`os._exit`, SIGKILL) of a subprocess
+- **Where:** src/xla_cco/cli/sequential.py (`_save`, `_open_paths`); src/xla_cco/io/trajstore.py (`TrajectoryWriter`, which had no flush and always opened its frame file with "wb")
+- **Repro:** (i) run with the default `--full-path 0`, kill after a save: the frames were in the 256 KiB write buffer, the frame file had 0 bytes, and `--resume` refused with "fewer than the N saved frames". (ii) After the first fix (flush before the state is written): kill, resume, kill the resumed run before its first save: the resumed run had reopened the frame file with "wb" and re-appended the saved frames from memory, so the file was empty again and the frames of all earlier legs were lost
+- **Impact:** none on stored data: no production run existed. Every run stopped by a time limit would have been impossible to resume with its path
+- **Regression test:** tests/integration/test_sequential_cli.py::test_regression_D124_resume_after_a_hard_kill (two kill points) and ::test_regression_D124_resume_after_a_kill_during_a_resumed_run (both refused before the fixes); tests/unit/test_trajstore.py tests of `flush` and `keep_frames` with a Hypothesis comparison against a single-session write
+- **Fix:** `TrajectoryWriter.flush()` (flush and fsync) and the keyword `keep_frames` (continue an existing frame file: cut it to k whole frames and append after them); `_save` flushes every path writer before `S_state.npz` is written; a resumed run reopens each path with `keep_frames` equal to the frames the state records and rewrites nothing. Eight kill sequences, with up to three kills, resume to outputs bitwise equal to an uninterrupted run
+
+## D-125: a resumed run of `sequential_groundstates.py` accepted the state of another run
+
+- **Found:** 2026-12-11, independent review of experiments/scripts/sequential_groundstates.py (two jobs in one output folder)
+- **Where:** experiments/scripts/sequential_groundstates.py (`load_steps` compared only the stored counts with the schedule; the file names `seq_steps.npz` and `ens_chi<tag>.npz` carried no range of starts); experiments/slurm/sequential_gs_gpu.slurm (output folder fixed)
+- **Repro:** `--first 0 --states 2`, then `--first 4 --states 2` with the same `--out`: the second job continued the first one's members; its `seq_state4.npz` had `s0` of start 4 and the frames of start 0, and `ens_chi0.2000.npz` labelled the members [4, 5] while holding starts 0 and 1. A different `--states` gave a bare `AssertionError`
+- **Impact:** none on stored data: no production run existed. Ensembles built by splitting the starts over jobs, which is how the script is meant to be used, would have been mislabelled without an error
+- **Regression test:** experiments/tests/test_sequential_groundstates.py::test_regression_D125_jobs_of_disjoint_starts_do_not_mix and ::test_regression_D125_resume_with_another_option_is_refused (15 options); both failed before the fix (shown against the pre-fix behaviour injected as a mutant, since the tests were renamed after the fix)
+- **Fix:** 17 identity fields (`n`, `d`, `first`, `states`, `path_member`, `chi_max`, `chi_start`, `schedule`, `stride`, `checkpoints`, `schedule_counts`, `seed`, `retries`, `kick`, `energy_tol`, `chunk_iters`, `k_fixed`) are stored in the state and path files and compared on resume, with a `ValueError` naming the first that differs; the state and ensemble files are named `seq_steps_f<first>_n<states>.npz` and `ens_chi<tag>_f<first>_n<states>.npz`; the SLURM file takes `OUT`; files are written through `<name>.npz.part`, which no reader's pattern matches
+
+## D-126: `TrajectoryWriter.close` leaked the frame file when it rejected its arguments
+
+- **Found:** 2026-12-11, running tests/unit/test_trajstore.py with `-W error` while adding `flush`; present at commit f61127f
+- **Where:** src/xla_cco/io/trajstore.py (`TrajectoryWriter.close`: the arguments were validated before `self._fh.close()`)
+- **Repro:** `TrajectoryWriter(prefix, 2, 2)`, one `append`, then `close` with metadata that fails validation: the exception leaves the handle open with the frames unflushed (0 bytes on disk) and Python reports a `ResourceWarning` when the writer is collected; `test_writer_rejects_bad_input` fails under `-W error`
+- **Impact:** an unclosed file and unflushed frames after a rejected `close`; no stored trajectory is affected, since a rejected `close` writes no `.npz`
+- **Regression test:** tests/unit/test_trajstore.py::test_regression_D126_close_releases_the_frame_file_when_it_raises (0 bytes against 96 before the fix)
+- **Fix:** `close` closes the frame file before it validates; a second `close` with valid arguments still writes the arrays and metadata
+
+## D-127: a refused start check of `xla_cco.cli.sequential` truncated an earlier run's path frames
+
+- **Found:** 2026-12-11, independent review of src/xla_cco/cli/sequential.py (Task 4 review, Minor 1)
+- **Where:** src/xla_cco/cli/sequential.py (`run`: the path writers were opened before `sequential_relax` checked the starts at `m_start > 0`)
+- **Repro:** finish a run under prefix S, then run again under S with `--chi-start` and starts that are not ground states there: the run exits with status 1, but `S_path0.positions.f64` has been reopened with "wb" (0 bytes) and the handle is left open (`ResourceWarning` under `-W error`)
+- **Impact:** none on stored data: no production run existed. The frames of the earlier run's path would have been lost
+- **Regression test:** tests/integration/test_sequential_cli.py::test_regression_D127_failed_start_check_leaves_an_earlier_run_untouched (two cases; renamed after the fix, and shown to fail with the writers opened before the start check injected as a mutant)
+- **Fix:** the starts are checked (`check_start_energies`) before any output file is opened; every writer is closed in a `finally`
+
+## D-128: checkpoints and targets of a sequential run mapped chi to different counts
+
+- **Found:** 2026-12-11, whole-branch review of the sequential-constraint feature (seam between the command line, the experiments driver and the comparison script)
+- **Where:** src/xla_cco/cli/sequential.py and experiments/scripts/sequential_groundstates.py (checkpoint mapping: the largest shell end m with `chi_from_count(m, N, d) <= C`; target: the number of wavevectors with |k| < K(C)); experiments/scripts/sequential_compare_plot.py (no check of the counts of the two ensembles)
+- **Repro:** N = 400, d = 2: a checkpoint at chi = 0.20 held 158 constraints and one at 0.45 held 358, where a direct quench (and a run with that target) holds 162 and 362; N = 125, d = 3, chi = 0.40: 128 against 152. The missing shell sits at k / K = 1.0025 to 1.0033, inside the first S(k) bin beyond K. At N = 1024, d = 2, chi = 0.6 the command line refused a checkpoint at the target chi that the driver accepted
+- **Impact:** none on stored data: no production run existed. The planned comparison of sequential and direct ensembles at equal chi would have compared ensembles with different constraint sets without a warning
+- **Regression test:** tests/integration/test_sequential_cli.py::test_regression_D128_checkpoint_count_equals_the_target_count_at_the_same_chi and experiments/tests/test_sequential_groundstates.py::test_regression_D128_checkpoint_count_equals_the_target_count_at_the_same_chi (both failed before the fix); `test_driver_and_command_line_map_chi_alike`; unit and property tests of `count_at_chi` against `enumerate_kvectors`
+- **Fix:** `xla_cco.count_at_chi(box, kset, chi, n_particles)` (src/xla_cco/minimize/constraints.py), the number of wavevectors with |k| < K(chi), used for the target and every checkpoint by the command line and the driver; `sequential_compare_plot.py` refuses files whose counts differ, drops members above `--energy-tol` and pools several files per side
+
+## D-129: a fresh run of `xla_cco.cli.sequential` left an earlier run's outputs under the same prefix
+
+- **Found:** 2026-12-11, whole-branch review of the sequential-constraint feature
+- **Where:** src/xla_cco/cli/sequential.py (`run` without `--resume`)
+- **Repro:** a run under prefix S in which members reach the target writes `S_Success.ConfigPack`; a second run under S with other `--retries` or `--kick` in which no member reaches the target writes no Success pack, so the first run's pack remains next to the second run's log, as do checkpoint and path files the second run does not rewrite
+- **Impact:** none on stored data: no production run existed. Above chi = 1/2, where reruns with other retry settings are the expected workflow, a stale Success pack would have passed for the new result
+- **Regression test:** tests/integration/test_sequential_cli.py::test_regression_D129_fresh_run_over_an_existing_prefix_is_refused (three cases; every earlier file byte-identical afterwards)
+- **Fix:** without `--resume`, a run refuses with `ValueError` (naming the file, and pointing to `--resume` or another prefix) when `S_state.npz` or `S_log.json` exists, before anything is written
+
+## D-130: the property test of `count_at_chi` drew a chi that underflowed to zero
+
+- **Found:** 2026-12-11, CI run of the sequential-constraint branch (Hypothesis profile `ci`)
+- **Where:** tests/property/test_constraints_props.py (`test_count_at_chi_equals_direct_enumeration`: `frac` drawn from (0, 1], used as `count_at_chi(box, kset, frac * chi, n)`)
+- **Repro:** case = (Box([[2.0]]), N = 2), chi = 0.5, reach = 2.0, frac = 5e-324: `frac * chi` is 0.0 and `count_at_chi` raises `ValueError: chi must be positive, got 0.0`, its documented behaviour
+- **Impact:** a failing CI run; no effect on the library or on data
+- **Regression test:** the same test, with the repro's case pinned by `@example` at the new smallest fraction (frac = 1e-6); with frac = 5e-324 pinned, the test fails as in CI (an explicit example bypasses the strategy, so the pinned value is the new bound, not the old repro)
+- **Fix:** `frac` is drawn from [1e-6, 1], so `frac * chi` stays a positive normal float for every chi the test draws
+
+## D-131: the trail of the looped film dropped the end curves when the marker was rounded short of a turn
+
+- **Found:** 2026-12-11, test run before committing the experiments scripts (`test_trail_fades_behind_the_marker_of_a_loop`, seed = 109, lo = 0.1, span = 0.05, at = 0, falling)
+- **Where:** experiments/scripts/md_eos_overview_film.py (`trail`: `np.where(x <= at, ...)`)
+- **Repro:** lim = (0.1, 0.1 + 0.05), marker at 2 * 0.1 + 0.05 - 0.1 (lim[1] up to rounding, so `at` = 0.9999999999999998), rising, a curve at lim[1] + 2.5e-4 (inside `CHI_TOL` = 5e-4, so `x` is clipped to 1): opacity 0 instead of `ALPHA[1]` = 0.65
+- **Impact:** none on the rendered films (the marker of every frame sits at the chi of a curve and both go through the same arithmetic); a failing property test
+- **Regression test:** experiments/tests/test_md_eos_overview_film.py::test_regression_D131_marker_rounded_short_of_a_turn_keeps_the_end_curves (Hypothesis over lo, span and the offset beyond the end, repro pinned by `@example`); seen to fail before the fix
+- **Fix:** a curve counts as behind the marker if `x <= at + 1e-9`
+
+## D-132: the pressure route and the long-wave route give different kappa_T above chi_c
+
+- **Found:** 2026-12-12, overlaying the MD state points on the kappa_T^-1 curves of `kappa_inv_t_shu_lj_hd_d2.png`
+- **Where:** experiments/scripts/md_eos_kappa_t.py (default route: C_p = y - chi y_chi - y_L from the sigma and u surfaces of `md_eos_maps.thermo`) against the long-wave C = (T / S(k -> 0) - 1) / T of each run (`md_eos_maps_d2_points.npz`, key `c_low`)
+- **Repro:** d = 2, N = 4096: at chi = 0.3797, tau = 0.03, 1 + C_p tau = 0.9519 and 1 + C tau = 0.9793 +/- 0.0006; chi = 0.3893: 0.9538 against 0.9799; chi = 0.4508, tau = 0.02: 0.9907 against 1.0009; below chi = 0.31 the two agree within 0.003
+- **Impact:** the depth of the kappa_T peak (kappa_T^-1 dip) above chi_c differs by a factor of about 2.5 between routes; every kappa_T figure drawn from the pressure route (`md_eos_kappa_t_d2.png`, `md_eos_kappa_inv_t_d2.png`) carries the deeper dip. Not resolved: either the chi- and ln tau-derivatives of the fitted surfaces are biased where the surfaces bend, or S(k -> 0) from the smallest wavevectors of a finite cell is not the thermodynamic limit, or both
+- **Regression test:** none yet (cause unknown); `experiments/tests/test_md_eos_kappa_t.py::test_isochores_take_c_of_the_chosen_route` covers the route switch added meanwhile
+- **Fix:** none yet. `md_eos_kappa_t.py --route long-wave` fits the measured long-wave C instead (all runs; its curves meet the points with rms (residual / se) = 1.74 over 375 points), written to `md_eos_kappa_t_d2_longwave.npz`
