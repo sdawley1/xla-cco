@@ -64,6 +64,19 @@ EXPECTED_API = [
     "wrap_fractional",
     "write_configpack",
     "write_function_table",
+    # soft-core packings (Kim and Torquato 2025)
+    "CellListSoftCoreEnergy",
+    "SoftCoreEnergy",
+    "SumEnergy",
+    "contact_numbers",
+    "make_soft_core_energy",
+    "make_soft_core_stealthy_energy",
+    "min_image_limit",
+    "min_pair_distance",
+    "packing_fraction_from_distance",
+    "packing_fraction_from_sigma",
+    "sigma_from_packing_fraction",
+    "soft_core_pair",
 ]
 
 # ============================================================

@@ -534,3 +534,87 @@ RTOL_PY_G_EXTERNAL: float = 3e-7
 # py -d chi^2 h', d = 2, vs the auditor's 5-point differences (quoted to 7 decimals,
 # +-5e-8; two FD steps agreed to all digits): measured diffs 3.0e-8, 3.2e-8, 2.2e-8.
 ATOL_PY_TCOEF_EXTERNAL: float = 1e-7
+
+# ----- soft-core repulsion (xla_cco.softcore) -----
+# Soft-core energy vs the image-enumeration oracle: both add the same <= N^2 / 2
+# non-negative pair terms (no cancellation) in different orders, each term
+# rounded by a few eps; the relative error is <= ~N eps ~ 1e-14 for N <= 125.
+RTOL_SOFTCORE_E: float = 1e-12
+# Absolute floor of the energy check, per unit of epsilon: a pair at r within
+# a few ulp of sigma has u ~ epsilon eps^2, and an empty sum is exactly 0.
+ATOL_SOFTCORE_E_PER_EPS: float = 1e-12
+# Gradient components: a row adds <= N pair forces of size <= 2 epsilon / sigma,
+# which cancel; the checks use atol = RTOL_SOFTCORE_F * N (2 epsilon / sigma)
+# max(1, max|B|), the roundoff ~N eps of that scale with 1e3x headroom for the
+# products with B^T and the sheared cells.
+RTOL_SOFTCORE_F: float = 1e-12
+# Closed-form Hessian vs jax.hessian of __call__ (atol relative to max|H|): the
+# same blocks in another order, plus 1 / r factors of pairs at r ~ 1e-2 sigma at
+# worst in the tests; ~1e3 eps.
+RTOL_SOFTCORE_HESS: float = 1e-11
+# Ground state Phi < 1e-20 bounds each stealthy term: S(k) = |rho_k|^2 / N <
+# 1e-20 V / (N w_k) = 1e-20 / w_k at density 1 (w_k = 1 for the step); the
+# NumPy rho carries ~sqrt(N) eps ~ 1e-15 error, i.e. < 1e-24 on S. 1e-19 leaves
+# 10x for weights >= 0.1 and roundoff.
+ATOL_SOFTCORE_GROUND_S: float = 1e-19
+# The soft-core part of Phi < 1e-20 bounds every overlap: eps_0 (1 - r/sigma)^2
+# < 1e-20 gives 1 - r/sigma < 1e-11 at eps_0 = 100 (3e-11 at eps_0 = 10);
+# the oracle's distance rounds by ~1e-16. Ground states have r >= sigma (1 - this).
+RTOL_SOFTCORE_GROUND_R: float = 1e-10
+# Coincident-pair band (D-163, D-172): the package treats a pair as coincident
+# (zero force) when r^2 is exactly 0.0: r below ~1.5e-154 where subnormals are
+# flushed (XLA CPU), below ~2.2e-162 where they are kept (XLA GPU; between the
+# two the force uses r from a subnormal r^2, a few digits only); the NumPy
+# oracle keeps subnormals. Above ~1.5e-154 r^2 is a normal float everywhere.
+# Rows with an oracle distance in (0, this) are compared on energy only; 1e-150
+# covers both platforms' edges with four decades to spare.
+R_SOFTCORE_COINCIDENT: float = 1e-150
+# The same soft-core pair terms summed in another order (row blocks, vmapped
+# lanes, the terms of a SumEnergy): ~N eps relative, N <= 64 here; energies
+# relative, gradients and Hessians relative to their largest entry.
+RTOL_SOFTCORE_REORDER: float = 1e-13
+# Integer shifts of up to 5 cells round each fractional coordinate by ~5 eps;
+# a pair force (2 eps_0 / sigma)(1 - r/sigma) v / r turns by ~5 eps L / r, r >=
+# ~1e-3 L here: gradients relative to their largest entry.
+RTOL_SOFTCORE_SHIFT: float = 1e-11
+
+# One pair term u = eps (1 - r / sigma)^2 against the oracle: 1 - r / sigma
+# cancels near sigma, and XLA's r * (1 / sigma) differs from r / sigma by
+# <= 4 u (u = 2^-53), so |du| <= 2 eps 4 u = 8.9e-16 eps; per unit epsilon.
+ATOL_SOFTCORE_PAIR_PER_EPS: float = 2e-15
+# Rounding of a sum of soft-core pair forces (D-173), relative to the sum of the
+# force magnitudes acting on the particle (oracle ``cone_neighbours``), not to
+# the net force, which may cancel to ~0: <= ~16 terms of a few ulp each.
+RTOL_SOFTCORE_FSUM: float = 1e-13
+# Central difference of the soft-core gradient (D-180). The step moves every
+# pair vector by at most FD_SOFTCORE_STEP_REL min(r_min, min |r - sigma|), so
+# no pair crosses the kink and r changes by <= 0.1 %; examples where that
+# move is below FD_SOFTCORE_STEP_OVER_ROUND times the coordinate rounding
+# are rejected (the difference would be noise). FD_SOFTCORE_THIRD bounds
+# |d^3/dt^3 (v + t w)/|v + t w|| r^3 / |w|^3: 3 at t = 0 (sup over w, checked
+# numerically), 4 covers the segment.
+FD_SOFTCORE_STEP_REL: float = 1e-3
+FD_SOFTCORE_STEP_OVER_ROUND: float = 1e3
+FD_SOFTCORE_THIRD: float = 4.0
+# Pairs within (1 +- BAND_SOFTCORE_CONTACT) sigma of contact may be inside
+# sigma for the package and outside for the oracle, or the reverse (r rounds
+# differently, D-182); exactness claims are kept away from that band.
+BAND_SOFTCORE_CONTACT: float = 1e-12
+# Force of such a pair, per unit (2 eps / sigma) max |B_a|: when the programs
+# disagree, 1 - r / sigma is a few ulp (<= 4 u); two such terms, margin 2.
+ULP_SOFTCORE_CONTACT: float = 16.0 * 2.0**-53
+# Coordinate rounding of a transformed configuration (D-174): fl(x + c) moves
+# x + c by <= 2^-53 |x + c|; a pair difference of two such coordinates moves by
+# <= (2 M + 1) 2^-53 <= 2^-52 (M + 1), M = max |coordinate|. Times 4 for margin
+# (a few ulp): delta_frac = DELTA_SOFTCORE_COORD (M + 1) per fractional axis.
+DELTA_SOFTCORE_COORD: float = 8.0 * 2.0**-53
+# Transformation tests reject examples whose derived rounding bound exceeds
+# this fraction of the force scale (2 eps / sigma) max |B_a| (D-174).
+REJECT_SOFTCORE_TRANSFORM: float = 1e-6
+# Two separately compiled programs that do the same arithmetic (D-172): on
+# backends other than CPU, fusion, FMA contraction and the order of atomic
+# scatter-adds may differ between them (or between runs), by a few ulp of
+# each summed term; relative, and relative to the largest entry. ~4.5 ulp.
+# Not a bound: the a-priori bound (n - 1) u sum |t| grows with the number of
+# summed terms, so scale it (or use RTOL_SOFTCORE_REORDER) if the test grows.
+RTOL_SOFTCORE_ULP: float = 1e-15

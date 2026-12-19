@@ -85,6 +85,59 @@ checkpoint packs are written in the cell in which the constraint set is
 - Packs written with `--k-fixed` are in the fixed-K cell and are not inputs for
   `--load`.
 
+## Soft-core packings
+
+`xla_cco.softcore` adds the short-range repulsion of Kim and Torquato,
+J. Chem. Phys. 163, 024902 (2025), Eqs. (17)-(18), to the stealthy energy
+(minimization only; the MD driver is unchanged):
+
+    Phi = (1/V) sum_k w_k |rho(k)|^2 + sum_{i<j} eps_0 (1 - r_ij/sigma)^2 Theta(sigma - r_ij)
+
+The first term is the package's stealthy energy, equal to the paper's
+(rho/2) sum_{k != 0} v~(k) S(k) with v_0 = 1 (the energy unit); eps_0 is in
+units of v_0 (paper and default: 100). A state with Phi = 0 is stealthy and
+has no pair closer than sigma: a packing of spheres of diameter sigma at
+packing fraction phi = rho v_1(sigma/2) (rho = 1 in the box of density 1).
+Distances use the minimum image, exact for sigma up to half the smallest
+perpendicular width of the cell (larger sigma raises `ValueError`). Pairs
+are summed over all pairs (`SoftCoreEnergy`) or a cell list
+(`CellListSoftCoreEnergy`, 3^d neighbouring cells, fixed capacity per cell;
+an overfull cell gives NaN, never a wrong finite value); `method="auto"`
+picks the cell list from N = 512 when 3 cells fit along every axis.
+
+Relax 8 Poisson starts of N = 100 in d = 2 at chi = 0.3 and phi = 0.7 on the
+CPU (about 10 s):
+
+```bash
+JAX_PLATFORMS=cpu uv run --no-sync python -m xla_cco.cli.packing \
+    --dim 2 --chi 0.3 --phi 0.7 --poisson 100 8 --device cpu --save out/pack
+```
+
+Options: `--phi` or `--sigma`, `--epsilon`, `--poisson N COUNT --seed S` or
+`--load PREFIX`, `--tol` (ground state: Phi < tol, default 1e-20; the
+paper prints Phi < 7 chi x 10^-20, and 1e-20 is at least as strict for
+chi >= 0.143),
+`--max-evals`, `--pair-method auto|pairs|cells`, `--capacity`,
+`--batch-size`. Outputs (prefix `S`): `S.ConfigPack` (all final states),
+`S_Success.ConfigPack` (ground states), `S_packing.npz` (per state: energy,
+status, minimum pair distance, packing fraction of that distance, mean
+contact number with contact r < sigma + 0.001 rho^(-1/d) as in the paper)
+and `S_log.json` (success count, their statistics, pair method used).
+
+```python
+from xla_cco.softcore import make_soft_core_stealthy_energy
+
+energy = make_soft_core_stealthy_energy(box, kset, n, phi=0.7)  # SumEnergy
+res = relax(energy, s0, LBFGSSettings(energy_tol=1e-20))
+```
+
+Any k-set weights (`xla_cco.potentials.with_potential`) are kept;
+`SumEnergy` adds any energies term by term. Packing analyses:
+`xla_cco.analysis.packing` (`min_pair_distance`, `contact_numbers`,
+`packing_fraction_from_distance`). Benchmarks and the spot checks against
+Table I of the paper: `benchmarks/bench_softcore.py`,
+`benchmarks/softcore_paper_checks.py`, `slurm/bench_softcore_gpu.slurm`.
+
 ## Quickstart: Python
 
 ```python

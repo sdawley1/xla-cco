@@ -132,3 +132,65 @@ Vmapped `value_and_grad` per call at the active batch sizes seen in a compaction
 | 0.45 | tables | 1.04 | 1.09 | 1.19 | 3.15 | 11.37 | 46.6 |
 
 The tail hypothesis is not supported: tables are 1.4x to 1.9x faster per lane at batch 1024 down to 64 and equal to trig at 16 and below (launch-latency bound, 0.05 ms per call regardless of B). The kernel is only 1.5 us of the 9 to 11 us per lane-eval in `relax`, so the line search, L-BFGS update and compaction bookkeeping dominate and the isolated kernel gain mostly does not reach the end-to-end time. Caveats: one GPU model, d=3, N=100, two chi; the R26 numbers at M <= 61 (tables 0.44x) were not repeated.
+
+## Soft-core repulsion (Kim and Torquato 2025): speed and paper spot checks
+
+Scripts: `benchmarks/bench_softcore.py` (one jitted energy-and-gradient call
+after compilation, best of 3, one seeded Poisson configuration, every row in
+a fresh process; terms `stealthy` at chi = 0.0025, 0.1, 0.3, k-chunked by
+`auto_chunk_size` with 1 GiB; `pairs` = `SoftCoreEnergy`; `cells` =
+`CellListSoftCoreEnergy` with the default capacity; d = 1, 2, 3; N = 128 to
+6.4e4; phi = 0.9, 0.77, 0.55 for d = 1, 2, 3) and
+`benchmarks/softcore_paper_checks.py` (N = 400, 50 Poisson starts, eps_0 = 100,
+tol 1e-20, cases of Table I). GPU job: `slurm/bench_softcore_gpu.slurm`
+(`PART=speed|paper|all`). Raw data: `benchmarks/results_softcore_{cpu,gpu}.json`,
+`benchmarks/results_softcore_paper.json`.
+
+### Provisional crossover (login node, before the jobs)
+
+One configuration, 4 cores of an AMD EPYC 9654 (`taskset -c 0-3`), jax
+0.12.0.1, 2026-12-18, ms per call (`make_soft_core_energy(..., method=...)`):
+
+| d | N | pairs | cells |
+|---|---|---|---|
+| 1 | 256 | 0.49 | 0.23 |
+| 1 | 1024 | 2.26 | 0.36 |
+| 1 | 4096 | 32.25 | 0.90 |
+| 2 | 256 | 0.73 | 0.49 |
+| 2 | 1024 | 19.58 | 1.20 |
+| 2 | 4096 | 153.02 | 4.63 |
+| 3 | 256 | 0.90 | 1.10 |
+| 3 | 512 | 2.40 | 1.78 |
+| 3 | 4096 | 253.98 | 35.32 |
+
+The cell list is faster from N = 256 (d = 1, 2) and N = 512 (d = 3), so
+`softcore.CELL_CROSSOVER_N = 512` for now. It stays **provisional**: it rests
+on login-node CPU timings only and has not been measured on a GPU. The CPU
+and GPU crossover of `bench_softcore.py` (`crossover_n` in the JSON; the grid
+starts at N = 128, so the crossover can come out below 1000) is to replace
+it; on the GPU, and for vmapped batches in `relax`, the all-pairs sum may
+stay faster to larger N.
+
+Independent login-node evidence (the audit of 2026-12-18, 4 cores, one
+configuration and a vmapped batch of 16; ratio of cell-list to all-pairs
+time, below 1 when the cell list is faster):
+
+| d | N | single | batch of 16 |
+|---|---|---|---|
+| 1 | 128 / 256 / 512 | 0.68 / 0.48 / 0.54 | 0.90 / 0.30 / 0.14 |
+| 2 | 128 / 256 / 512 | 0.88 / 0.78 / 0.48 | 1.34 / 0.47 / 0.58 |
+| 3 | 128 / 256 / 512 / 1024 | 1.50 / 1.44 / 0.95 / 0.16 | 6.04 / 3.05 / 1.05 / 0.32 |
+
+On CPU, 512 is right for d = 3 and conservative for d = 1, 2 (all pairs costs
+up to 7 times more just below 512 in a batch). No GPU crossover is claimed.
+
+### CPU and GPU timings
+
+(to be filled from `results_softcore_cpu.json` and `results_softcore_gpu.json`)
+
+### Paper spot checks (Table I of Kim and Torquato 2025)
+
+(to be filled from `results_softcore_paper.json`: successes out of 50 at
+phi_max and phi_max -+ 0.02, the paper's criterion being >= 5 at phi_max;
+min r / sigma; mean contact number against Table I, which is for N = 1000
+(d = 1) and 4000 (d = 2, 3))

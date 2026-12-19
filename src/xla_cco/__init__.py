@@ -22,6 +22,18 @@ jax.config.update("jax_enable_x64", True)  # type: ignore[no-untyped-call]
 
 # ----- project -----
 from xla_cco._types import require_float64  # noqa: E402
+
+# soft-core names (analysis.packing here, softcore below) are explicit
+# re-exports, listed in __all__ and in tests/unit/test_import.py
+from xla_cco.analysis.packing import (  # noqa: E402
+    contact_numbers as contact_numbers,
+)
+from xla_cco.analysis.packing import (  # noqa: E402
+    min_pair_distance as min_pair_distance,
+)
+from xla_cco.analysis.packing import (  # noqa: E402
+    packing_fraction_from_distance as packing_fraction_from_distance,
+)
 from xla_cco.analysis.pairs import (  # noqa: E402
     g2_from_histogram,
     nearest_neighbor_distances,
@@ -73,6 +85,25 @@ from xla_cco.minimize.sequential import (  # noqa: E402
     SequentialSettings,
     sequential_relax,
 )
+from xla_cco.softcore import (  # noqa: E402
+    CellListSoftCoreEnergy as CellListSoftCoreEnergy,
+)
+from xla_cco.softcore import SoftCoreEnergy as SoftCoreEnergy  # noqa: E402
+from xla_cco.softcore import SumEnergy as SumEnergy  # noqa: E402
+from xla_cco.softcore import (  # noqa: E402
+    make_soft_core_energy as make_soft_core_energy,
+)
+from xla_cco.softcore import (  # noqa: E402
+    make_soft_core_stealthy_energy as make_soft_core_stealthy_energy,
+)
+from xla_cco.softcore import min_image_limit as min_image_limit  # noqa: E402
+from xla_cco.softcore import (  # noqa: E402
+    packing_fraction_from_sigma as packing_fraction_from_sigma,
+)
+from xla_cco.softcore import (  # noqa: E402
+    sigma_from_packing_fraction as sigma_from_packing_fraction,
+)
+from xla_cco.softcore import soft_core_pair as soft_core_pair  # noqa: E402
 
 # ============================================================
 # PUBLIC API
@@ -81,6 +112,7 @@ from xla_cco.minimize.sequential import (  # noqa: E402
 __all__ = [
     "AbstractEnergy",
     "Box",
+    "CellListSoftCoreEnergy",
     "DescentSettings",
     "FixedK",
     "KSet",
@@ -89,12 +121,15 @@ __all__ = [
     "RelaxResult",
     "SequentialResult",
     "SequentialSettings",
+    "SoftCoreEnergy",
     "StealthyEnergy",
+    "SumEnergy",
     "Trajectory",
     "adaptive_descent",
     "chi_from_count",
     "collective_density",
     "constraint_schedule",
+    "contact_numbers",
     "count_at_chi",
     "cubic_box",
     "enumerate_kvectors",
@@ -104,14 +139,22 @@ __all__ = [
     "k_outer_from_ka",
     "ka_from_chi",
     "lbfgs",
+    "make_soft_core_energy",
+    "make_soft_core_stealthy_energy",
     "make_stealthy_energy",
+    "min_image_limit",
+    "min_pair_distance",
     "nearest_neighbor_distances",
+    "packing_fraction_from_distance",
+    "packing_fraction_from_sigma",
     "pair_distance_histogram",
     "read_configpack",
     "relax",
     "require_float64",
     "sequential_relax",
     "shell_ends",
+    "sigma_from_packing_fraction",
+    "soft_core_pair",
     "stack_fractional",
     "structure_factor",
     "truncated_energy",
